@@ -2,8 +2,8 @@
 
 Đồ án cá nhân — Data Mining and Applications, HCMUS.
 
-- Họ tên: **Điền họ tên chính xác**
-- MSSV: **Điền MSSV chính xác**
+- Họ tên: **Nguyễn Tuấn Khanh**
+- MSSV: **24127415**
 - Website nộp bài: `https://<github-username>.github.io/Data-Preprocessing/` (sau deploy)
 - [Đề bài HCMUS](https://hcmus-cs-ta.github.io/lab-book/data-mining/projects/preprocessing/)
 
