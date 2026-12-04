@@ -1,0 +1,23 @@
+format: jb-book
+root: index
+parts:
+- caption: Phần A — Dữ liệu bảng
+  chapters:
+  - file: 01_tabular_eda
+  - file: 02_missing_values
+  - file: 03_outlier_detection
+  - file: 04_scaling_encoding
+  - file: 05_feature_selection
+  - file: 06_class_imbalance
+- caption: Phần B — Văn bản
+  chapters:
+  - file: 07_text_eda
+  - file: 08_text_normalization
+  - file: 09_tokenization
+  - file: 10_stopwords_morphology
+  - file: 11_text_vectorization
+  - file: 12_sentence_transformer
+- caption: Tổng kết
+  chapters:
+  - file: 13_final_report
+  - file: references
