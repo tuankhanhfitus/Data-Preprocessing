@@ -4,7 +4,7 @@
 
 - Họ tên: **Nguyễn Tuấn Khanh**
 - MSSV: **24127415**
-- Website nộp bài: [`https://<github-username>.github.io/Data-Preprocessing/` (sau deploy)](https://tuankhanhfitus.github.io/Data-Preprocessing/)
+- Website nộp bài: (https://tuankhanhfitus.github.io/Data-Preprocessing/)
 - [Đề bài HCMUS](https://hcmus-cs-ta.github.io/lab-book/data-mining/projects/preprocessing/)
 
 ## Dữ liệu
