@@ -1,6 +1,6 @@
 # Đồ án Tiền xử lý dữ liệu
 
-**Sinh viên:** Điền họ tên — **MSSV:** Điền MSSV
+**Sinh viên:** Nguyễn Tuấn Khanh — **MSSV:** 24127415
 
 Mục tiêu: khảo sát hai dạng dữ liệu, so sánh kỹ thuật bằng thực nghiệm có kiểm soát, giải thích ý nghĩa thống kê và xây dựng quy trình có thể tái lập. Phần A dùng WeatherAUS để phân loại khả năng mưa ngày hôm sau; phần B dùng IMDB để phân loại cảm xúc.
 
