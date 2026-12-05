@@ -1,0 +1,14 @@
+{
+  "weather": {
+    "repo": "AiiN-aini/weatherAUS",
+    "revision": "d1f61376fd458fcaed62b301a63037bedd1e39ee"
+  },
+  "imdb": {
+    "repo": "stanfordnlp/imdb",
+    "revision": "e6281661ce1c48d982bc483cf8a173c1bbeb5d31"
+  },
+  "minilm": {
+    "repo": "sentence-transformers/all-MiniLM-L6-v2",
+    "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+  }
+}

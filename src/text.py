@@ -67,11 +67,21 @@ def cv_text(texts,y):
 
 class MeanWord2Vec(BaseEstimator,TransformerMixin):
     def __init__(self, size=100): self.size=size
+
     def fit(self,X,y=None):
-        from gensim.models import Word2Vec
-        self.model_=Word2Vec([words(s) for s in X],vector_size=self.size,window=5,min_count=1 if SMOKE else 3,workers=1,seed=SEED,epochs=5 if SMOKE else 10);return self
+        from .word2vec_torch import train_skipgram
+        self.vocab_, self.vectors_, self.loss_history_ = train_skipgram(
+            [words(s) for s in X], size=self.size, window=5,
+            min_count=1 if SMOKE else 3, epochs=2 if SMOKE else 5,
+            max_pairs=3000 if SMOKE else 400000, seed=SEED)
+        return self
+
     def transform(self,X):
-        return np.array([np.mean([self.model_.wv[w] for w in words(s) if w in self.model_.wv],axis=0) if any(w in self.model_.wv for w in words(s)) else np.zeros(self.size) for s in X])
+        rows=[]
+        for s in X:
+            ids=[self.vocab_[w] for w in words(s) if w in self.vocab_]
+            rows.append(self.vectors_[ids].mean(axis=0) if ids else np.zeros(self.size))
+        return np.asarray(rows,dtype=np.float32)
 
 def representation_metrics(X,y):
     from scipy import sparse

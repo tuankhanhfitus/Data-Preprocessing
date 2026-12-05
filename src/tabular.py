@@ -4,7 +4,7 @@ import pandas as pd
 from scipy import stats
 from sklearn.experimental import enable_iterative_imputer  # noqa: F401
 from sklearn.impute import SimpleImputer, KNNImputer, IterativeImputer
-from sklearn.preprocessing import StandardScaler, OneHotEncoder, OrdinalEncoder
+from sklearn.preprocessing import StandardScaler, OneHotEncoder, OrdinalEncoder, MinMaxScaler, RobustScaler, QuantileTransformer
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
 from sklearn.base import BaseEstimator, TransformerMixin
@@ -13,7 +13,7 @@ from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import TimeSeriesSplit, cross_val_score
 from sklearn.metrics import f1_score
-from .common import SEED, SMOKE
+from .common import SEED, SMOKE, temporal_folds, date_values
 
 
 def little_mcar(frame, max_iter=100, tol=1e-6):
@@ -50,12 +50,10 @@ def little_mcar(frame, max_iter=100, tol=1e-6):
     return dict(statistic=float(statistic),df=int(df),p_value=float(stats.chi2.sf(statistic,df)) if df>0 else np.nan,converged=converged,iterations=iteration+1,patterns=len(groups),n=len(x),numeric_features=p)
 
 
-def impute_benchmark(train, validation):
+def impute_benchmark(train, validation, seed=SEED):
     """Fit on training only. Mask the same 10% of observed validation cells."""
     cols=train.columns[train.notna().any()]; train=train[cols]; validation=validation[cols]
-    rng=np.random.default_rng(SEED); truth=validation.to_numpy(float); observed=np.argwhere(np.isfinite(truth))
-    coords=observed[rng.choice(len(observed),max(1,round(.1*len(observed))),replace=False)]
-    masked=truth.copy(); masked[tuple(coords.T)]=np.nan
+    truth=validation.to_numpy(float); masked, coords=mask_observed(truth, seed)
     scaler=StandardScaler().fit(train); a=scaler.transform(train); b=scaler.transform(masked)
     models={s:SimpleImputer(strategy=s) for s in ['mean','median','most_frequent']}
     models.update({f'KNN-{k}':KNNImputer(n_neighbors=k) for k in [3,5,10]})
@@ -64,15 +62,83 @@ def impute_benchmark(train, validation):
         z=model.fit(a).transform(b); pred=scaler.inverse_transform(z)[tuple(coords.T)]
         rows.append([name,np.sqrt(np.mean((pred-actual)**2)),np.sqrt(np.mean((z[tuple(coords.T)]-std_actual)**2))])
     # Multiple stochastic chained-equation imputations; average point estimates for RMSE.
-    draws=[IterativeImputer(random_state=SEED+i,sample_posterior=True,max_iter=5 if SMOKE else 10).fit(a).transform(b) for i in range(5)]
+    draws=[IterativeImputer(random_state=seed+i,sample_posterior=True,max_iter=5 if SMOKE else 10).fit(a).transform(b) for i in range(5)]
     z=np.mean(draws,axis=0); pred=scaler.inverse_transform(z)[tuple(coords.T)]
     rows.append(['MICE (5 draws)',np.sqrt(np.mean((pred-actual)**2)),np.sqrt(np.mean((z[tuple(coords.T)]-std_actual)**2))])
     return pd.DataFrame(rows,columns=['method','RMSE_raw','RMSE_standardized']).sort_values('RMSE_standardized')
 
 
-def make_preprocessor(X):
-    num=X.select_dtypes('number').columns.tolist(); cat=X.columns.difference(num).tolist()
-    return ColumnTransformer([('numeric',Pipeline([('impute',SimpleImputer(strategy='median')),('scale',StandardScaler())]),num),('category',Pipeline([('impute',SimpleImputer(strategy='most_frequent')),('encode',OneHotEncoder(handle_unknown='ignore',sparse_output=False,drop='first'))]),cat)])
+def mask_observed(values, seed=SEED, fraction=.1):
+    truth = np.asarray(values, dtype=float)
+    observed = np.argwhere(np.isfinite(truth))
+    if not len(observed):
+        raise ValueError('No observed cells to mask')
+    rng = np.random.default_rng(seed)
+    coords = observed[rng.choice(len(observed), max(1, round(fraction * len(observed))), replace=False)]
+    masked = truth.copy()
+    masked[tuple(coords.T)] = np.nan
+    return masked, coords
+
+
+def make_scaler(name):
+    options = {'Z-score': StandardScaler(), 'MinMax': MinMaxScaler(),
+               'Robust': RobustScaler(),
+               'Quantile-uniform': QuantileTransformer(n_quantiles=100, output_distribution='uniform', random_state=SEED),
+               'Quantile-normal': QuantileTransformer(n_quantiles=100, output_distribution='normal', random_state=SEED)}
+    return options[name]
+
+
+def make_preprocessor(X, scaler='Z-score', imputation='median'):
+    num = X.select_dtypes('number').columns.tolist()
+    cat = X.columns.difference(num).tolist()
+    if imputation.startswith('KNN'):
+        steps = [('distance_scale', StandardScaler()), ('impute', KNNImputer(n_neighbors=int(imputation.split('-')[1]), keep_empty_features=True))]
+    elif imputation.startswith('MICE'):
+        steps = [('distance_scale', StandardScaler()), ('impute', IterativeImputer(random_state=SEED, max_iter=10, keep_empty_features=True))]
+    else:
+        steps = [('impute', SimpleImputer(strategy=imputation, keep_empty_features=True))]
+    steps.append(('scale', make_scaler(scaler)))
+    category = Pipeline([('impute', SimpleImputer(strategy='most_frequent', keep_empty_features=True)),
+                         ('encode', OneHotEncoder(handle_unknown='ignore', sparse_output=False, drop='first'))])
+    return ColumnTransformer([('numeric', Pipeline(steps), num), ('category', category, cat)])
+
+
+def temporal_target_encode(train, y, test, smoothing=20.):
+    """Expanding date-block OOF mean encoding; neutral prior for first block.
+    Every training row uses only labels from dates at least two days earlier.
+    Test mapping uses all supplied training rows (caller enforces holdout gap).
+    """
+    dates = date_values(train)
+    if not dates.is_monotonic_increasing:
+        raise ValueError('Train must be sorted by date')
+    labels = np.asarray(y, dtype=float)
+    out = np.zeros(train.shape, dtype=float)
+    for j, col in enumerate(train.columns):
+        values = train[col].to_numpy()
+        totals = {}; counts = {}; cursor = 0; total = 0.
+        for i, day in enumerate(dates):
+            while cursor < i and dates[cursor] < day - pd.Timedelta(days=1):
+                v = values[cursor]; counts[v] = counts.get(v, 0) + 1
+                totals[v] = totals.get(v, 0.) + labels[cursor]
+                total += labels[cursor]; cursor += 1
+            prior = total / cursor if cursor else .5
+            v = values[i]
+            out[i, j] = (totals.get(v, 0.) + smoothing * prior) / (counts.get(v, 0) + smoothing)
+    prior = labels.mean()
+    mapped = []
+    for col in train.columns:
+        grouped = pd.DataFrame({'value': train[col].to_numpy(), 'y': labels}).groupby('value').y.agg(['sum', 'count'])
+        mapping = (grouped['sum'] + smoothing * prior) / (grouped['count'] + smoothing)
+        mapped.append(test[col].map(mapping).fillna(prior).to_numpy())
+    return out, np.column_stack(mapped)
+
+
+def classifier(X, scaler='Z-score', imputation='median', method=None, k=20):
+    steps = [('preprocess', make_preprocessor(X, scaler, imputation))]
+    if method is not None and method != 'all':
+        steps.append(('select', TopFeatures(method, k, X.select_dtypes('number').shape[1])))
+    steps.append(('model', LogisticRegression(max_iter=500)))
+    return Pipeline(steps)
 
 
 class TopFeatures(BaseEstimator,TransformerMixin):
@@ -94,11 +160,19 @@ class TopFeatures(BaseEstimator,TransformerMixin):
     def transform(self,X): return np.asarray(X)[:,self.indices_]
 
 
-def feature_cv(X,y,methods=('ANOVA+Chi2','MI','RF','GB','RFE'),ks=(10,20,40)):
-    rows=[]; n=X.select_dtypes('number').shape[1]
-    for method in methods:
-        for k in ks:
-            pipe=Pipeline([('preprocess',make_preprocessor(X)),('select',TopFeatures(method,k,n)),('model',LogisticRegression(max_iter=500))])
-            score=cross_val_score(pipe,X,y,cv=TimeSeriesSplit(5),scoring='f1',error_score='raise')
-            rows.append(dict(method=method,k=k,F1_mean=score.mean(),F1_std=score.std()))
+def feature_cv(X, y, methods=('ANOVA+Chi2','MI','RF','GB','RFE'), ks=(10,20,40)):
+    folds = list(temporal_folds(X))
+    rows = []
+    for method, k in [('all', 0)] + [(m, k) for m in methods for k in ks]:
+        score = cross_val_score(classifier(X, method=method, k=k), X, y, cv=folds, scoring='f1', error_score='raise')
+        rows.append(dict(method=method, k=k, F1_mean=score.mean(), F1_std=score.std()))
     return pd.DataFrame(rows)
+
+
+def scaler_cv(X, y, imputation='median'):
+    rows = []
+    folds = list(temporal_folds(X))
+    for name in ['MinMax', 'Z-score', 'Robust', 'Quantile-uniform', 'Quantile-normal']:
+        scores = cross_val_score(classifier(X, scaler=name, imputation=imputation), X, y, cv=folds, scoring='f1', error_score='raise')
+        rows.append(dict(method=name, F1_mean=scores.mean(), F1_std=scores.std()))
+    return pd.DataFrame(rows).sort_values('F1_mean', ascending=False)
