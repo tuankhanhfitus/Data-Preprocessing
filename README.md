@@ -4,104 +4,73 @@
 
 - Họ tên: **Nguyễn Tuấn Khanh**
 - MSSV: **24127415**
-- Website nộp bài: (https://tuankhanhfitus.github.io/Data-Preprocessing/)
+- Website nộp bài: https://tuankhanhfitus.github.io/Data-Preprocessing/index.html
 - [Đề bài HCMUS](https://hcmus-cs-ta.github.io/lab-book/data-mining/projects/preprocessing/)
 
-## Dữ liệu
+## Phiên bản và phạm vi
 
-- [WeatherAUS](https://huggingface.co/datasets/AiiN-aini/weatherAUS): dữ liệu quan trắc thời tiết, gồm thuộc tính số và danh mục; nhãn RainTomorrow. Notebook kiểm tra điều kiện số hàng, cột, tỷ lệ thiếu khi tải.
-- [IMDB](https://huggingface.co/datasets/stanfordnlp/imdb): 50.000 đánh giá có nhãn, 25.000 train và 25.000 test; bỏ phần unsupervised. Giữ split chính thức.
-- [MiniLM](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2): mô hình pretrained cho phần nâng cao.
+Version 2.1 — WeatherAUS (dữ liệu bảng) và IMDB (văn bản), gồm 13 notebook. [Đề bài HCMUS](https://hcmus-cs-ta.github.io/lab-book/data-mining/projects/preprocessing/). Bản cập nhật tài liệu không thay đổi thuật toán.
 
-Dữ liệu được tải trong `src/common.py` (import từ notebook). Hugging Face tự cache; không commit dữ liệu thô. Có thể đặt `weatherAUS.csv` gốc vào `data/raw/`. Cần Internet khi chạy lần đầu để tải dataset, model, tài nguyên NLTK.
+## Dữ liệu và tài nguyên
 
-## Cấu trúc
+- [WeatherAUS](https://huggingface.co/datasets/AiiN-aini/weatherAUS): dữ liệu thời tiết, nhãn RainTomorrow.
+- [IMDB](https://huggingface.co/datasets/stanfordnlp/imdb): 50.000 review có nhãn, giữ split 25.000 train/25.000 test.
+- [MiniLM](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2): pretrained embedding.
+- `source_revisions.json` lưu revision nguồn; `src/common.py` tải dữ liệu khi notebook chạy. Không commit dữ liệu thô. Nếu dùng CSV WeatherAUS local, cần đảm bảo đúng nguồn đã khóa.
+
+## Cấu trúc repository
 
 ```text
-Data-Preprocessing/
-├── .github/workflows/deploy.yml
-├── book/                     # Jupyter Book v1
-│   ├── _config.yml, _toc.yml, index.md
-│   ├── 01_tabular_eda.ipynb ... 06_class_imbalance.ipynb
-│   ├── 07_text_eda.ipynb ... 12_sentence_transformer.ipynb
-│   ├── 13_final_report.ipynb
-│   └── references.md
-├── src/                      # tải dữ liệu, thống kê, mô hình
-├── scripts/run_all.py         # chạy notebook theo thứ tự
-├── tests/test_core.py
-├── data/{raw,processed}/      # không theo dõi dữ liệu bằng Git
-├── requirements.txt
-└── README.md
+book/                 # 13 notebook, index, TOC, config, references
+src/                  # common, tabular, text, allowed_methods, word2vec_torch, minilm_hf
+scripts/run_all.py    # chạy notebook và lưu output
+scripts/lock_sources.py
+scripts/update_documentation.py
+source_revisions.json
+tests/                # test_core.py, test_allowed_methods.py
+requirements.txt
+VALIDATION.md
+LIBRARY_COMPLIANCE.md
+.github/workflows/deploy.yml
 ```
 
-## Cài đặt Windows 11 / PowerShell
+## Cài đặt và tái lập (Windows CMD)
 
-Cài Python **3.11** 64-bit và Git, mở thư mục dự án trong VS Code:
+Cần Python 3.11, Git, Internet để tải dữ liệu, NLTK và model lần đầu.
 
-```powershell
+```cmd
 py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
+.venv\Scripts\activate.bat
 python -m pip install -r requirements.txt
+python -m pip check
 python -m pytest -q
-```
-
-Nếu PowerShell chặn activation, chạy `Set-ExecutionPolicy -Scope Process Bypass` rồi activate lại. Linux/macOS: `python3.11 -m venv .venv`, `source .venv/bin/activate`. Không cần GPU, nhưng nên có RAM 16GB và đủ ổ trống. Full run có thể tốn nhiều giờ tùy cấu hình.
-
-## Chạy notebook và build book
-
-```powershell
 python scripts/run_all.py
-jupyter-book build book --all
+jupyter-book build book --all -W --keep-going
 python -m http.server 8000 --directory book/_build/html
 ```
 
-Mở `http://localhost:8000`. Chạy riêng nếu cần: `python scripts/run_all.py --only 04` (sau đó chạy lại 13 khi đã chạy đủ chương). Script chạy notebook bằng kernel Python của môi trường và dừng ở lỗi đầu tiên. `_config.yml` tắt tự thực thi khi build để tránh chạy hai lần: **phải chạy script trước build**. CSV kết quả ở `data/processed/`; notebook lưu output thực. `--smoke --no-save` chỉ dùng dữ liệu giả kiểm thử, kết quả lưu tách riêng `data/smoke/`, không nộp.
+Mở http://localhost:8000/. Linux/macOS dùng `source .venv/bin/activate`. Giữ revision đã commit khi tái lập; chỉ chạy `lock_sources.py` khi chủ động cập nhật nguồn. `--only 04` chạy riêng chương; chạy lại chương 13 nếu thay đổi kết quả chương trước. `--smoke --no-save` chỉ dùng dữ liệu mô phỏng, không dùng để báo cáo. Khi chỉ sửa Markdown, không cần thực thi notebook lại; build đọc output đã lưu. Script cập nhật Markdown cần CSV kết quả thật trong `data/processed`.
 
-## Thiết kế và giới hạn
+## Thiết kế thực nghiệm và giới hạn
 
-- Seed 42, EDA trên train chưa tiền xử lý, kiểm tra kích thước dữ liệu gốc. WeatherAUS chia theo ngày (80% ngày đầu train, 20% ngày cuối test); 5-fold TimeSeriesSplit cho lựa chọn đặc trưng. Bỏ nhãn thiếu, loại Date khỏi đặc trưng. Imputation dùng tập validation theo thời gian và mask đúng 10% ô đã quan sát.
-- Giới hạn mẫu train 12.000, outliers 5.000, test 5.000; IMDB 10.000 train/5.000 test, MiniLM 4.000/2.000, t-SNE tối đa 1.200. Có thể chỉnh tại `src/common.py`, notebook 12. EDA dùng toàn train. Các giới hạn nhằm chạy trên CPU.
-- Fit scaler, imputer, encoder, vectorizer trên train hoặc fold train. Không resample test. Target Encoding cross-fitting nội bộ xáo trộn fold, không mô phỏng dự báo online. MICE benchmark dùng 5 posterior draws, pipeline cuối dùng một point estimator nếu MICE thắng.
-- MCAR chỉ xét biến số và giả định Gaussian; không dùng p-value để khẳng định MAR hoặc MNAR. KS trước/sau loại ngoại lai mang tính mô tả do mẫu phụ thuộc; Levene so phương sai giữa lớp. RMSE chuẩn hóa giúp so giữa đơn vị khác nhau.
-- Kết quả độc lập có thể không cộng dồn; chương 13 dùng cấu hình thắng theo validation, không chọn theo test. Tự đọc kết quả và bổ sung thảo luận cụ thể trước nộp.
+WeatherAUS chia theo ngày duy nhất, cách một ngày giữa train và validation/test để giảm rò rỉ nhãn ngày mai. CV gồm 5 fold theo thời gian. Date không làm đặc trưng; bỏ nhãn thiếu. Target Encoding theo lịch sử; fit preprocessing trên train/fold train, không resample test. Imputation che 10% ô số đã quan sát ở validation và lặp ba seed. IMDB giữ split chính thức. Các thực nghiệm nặng dùng mẫu cố định (TAB_N=12.000, OUT_N=5.000, TEXT_N=10.000, VIZ_N=1.200; MiniLM 4.000/2.000); giới hạn giúp chạy CPU. Seed chính 42.
 
-## Deploy GitHub Pages
+Little MCAR phụ thuộc giả định Gaussian; KS trước/sau ngoại lai trên mẫu lồng nhau chỉ mô tả. UMAP tự cài là xấp xỉ phục vụ học tập. Word2Vec tự cài SGNS bằng PyTorch. Binary Encoding dùng NumPy/Pandas, Word Cloud dùng Matplotlib, MiniLM dùng Hugging Face Transformers. Xem `LIBRARY_COMPLIANCE.md` và `book/references.md`.
 
-1. Điền họ tên/MSSV tại README, `book/index.md`, author trong `book/_config.yml`.
-2. Tạo public repository `Data-Preprocessing` trên GitHub cá nhân, không tạo README sẵn. Tại root:
+## Đối chiếu nội dung
 
-```powershell
-git init
-git add .
-git commit -m "Implement tabular and text preprocessing experiments"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/Data-Preprocessing.git
-git push -u origin main
-```
-
-3. Settings → Pages → Build and deployment → Source: GitHub Actions. Actions → Build and deploy Jupyter Book → Run workflow nếu cần.
-4. Workflow cài thư viện, chạy tests, notebook, build và deploy. Nếu CI vượt giới hạn, chạy đầy đủ ở máy cá nhân, kiểm tra output, chuyển Pages sang Deploy from a branch (gh-pages), chạy `ghp-import -n -p -f book/_build/html`. Không trộn hai chế độ.
-5. Chỉ nộp URL thực từ Settings → Pages sau khi mở được trong cửa sổ ẩn danh; không nộp URL repository. Giữ link tới hết kỳ chấm.
-
-## Đối chiếu yêu cầu
-
-| Yêu cầu | Chương |
+| Chương | Kỹ thuật |
 |---|---|
-| Phân phối, tương quan, missingno, Little MCAR | 01 |
-| Mean, median, mode, KNN 3/5/10, MICE, RMSE MCAR | 02 |
-| IQR, Z-score, IF 3 contamination, LOF 3 k, DBSCAN, Jaccard, KS | 03 |
-| MinMax, Standard, Robust, Quantile uniform/normal, Levene, violin, OneHot, Ordinal, Target OOF, Binary, Frequency, VIF | 04 |
-| ANOVA, chi-square, MI, RF, GB, RFE 5-fold, PCA, t-SNE, UMAP | 05 |
-| SMOTE, ADASYN, Under-sampling, 4 metrics | 06 |
-| Mann-Whitney, length, top-50, word cloud, TTR, Zipf | 07 |
-| Chuẩn hóa từng bước, vocabulary và length | 08 |
-| Word, sentence, character, BPE, OOV | 09 |
-| Stopwords, MI, NB, Porter, Snowball, WordNet, collision, Logistic 5-fold | 10 |
-| BoW, TF-IDF 1–3, Word2Vec, sparsity, cosine, t-SNE, silhouette | 11 |
-| MiniLM, K-Means, Linear SVM | 12 |
-| Tổng hợp, pipeline cuối, giới hạn | 13 |
+| 01–02 | EDA, Pearson/Spearman, Little MCAR, Mean/Median/Mode, KNN, MICE |
+| 03–04 | Outlier, Jaccard, KS, scaling, Levene, encoding, VIF |
+| 05–06 | Feature selection, PCA/t-SNE/UMAP, CV, resampling |
+| 07–08 | Text EDA, Word Cloud, Zipf, TTR, normalization |
+| 09–10 | Tokenization/BPE/OOV, stopwords, MI, morphology |
+| 11–12 | BoW, TF-IDF, Word2Vec, cosine, silhouette, MiniLM, K-Means/SVM |
+| 13 | Baseline, ablation, confusion matrix, kết luận và giới hạn |
 
-## Kiểm chứng và liêm chính
+## Triển khai và kiểm chứng
 
-Bản nguồn có code và lý thuyết; số liệu thật chỉ sinh khi chạy notebook. Môi trường tạo nguồn không truy cập được Hugging Face và thiếu một số thư viện: chưa xác nhận toàn bộ runtime, chưa build HTML và chưa deploy. Xem `VALIDATION.md`. Không xem bản chưa chạy là đồ án sẵn sàng nộp. AI hỗ trợ code và thiết kế; sinh viên cần hiểu thuật toán, kiểm tra và bổ sung phân tích thực nghiệm của bản thân.
+GitHub Pages dùng GitHub Actions trên main, workflow cài dependencies, test, chạy notebook và build HTML trước deploy. [Theo dõi Actions](https://github.com/tuankhanhfitus/Data-Preprocessing/actions). Nộp duy nhất URL Jupyter Book, giữ ổn định tới hết kỳ chấm.
+
+Version 2.1 đã có bằng chứng thực thi trên máy sinh viên: 16 unit tests, 13 notebook, build HTML thành công. Xem `VALIDATION.md` để phân biệt bằng chứng cũ với kiểm tra tài liệu mới. Không suy diễn PASS runtime là chứng minh mọi thuật toán đúng. AI hỗ trợ code, thiết kế và diễn giải; sinh viên cần hiểu và kiểm tra kết quả trước vấn đáp.
