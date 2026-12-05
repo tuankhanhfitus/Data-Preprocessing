@@ -13,4 +13,4 @@
 - [MiniLM model card](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2)
 - [Jupyter Book v1](https://jupyterbook.org/v1/)
 
-AI được sử dụng để hỗ trợ xây dựng code và thiết kế thực nghiệm; sinh viên cần kiểm tra kết quả, chỉnh sửa nhận xét và hiểu thuật toán trước khi nộp.
+
